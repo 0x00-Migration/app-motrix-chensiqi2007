@@ -133,8 +133,15 @@ interface MotrixConfig {
 
 function resolveAria2Binary(): string {
   const exeName = process.platform === 'win32' ? 'aria2c.exe' : 'aria2c'
-  const bundled = path.join(__dirname, 'bin', exeName)
-  if (fs.existsSync(bundled)) return bundled
+  const candidates = [
+    path.join(__dirname, 'bin', exeName),
+    ...(process.platform === 'win32'
+      ? [path.join(os.homedir(), '.acdev', 'current', 'bin', 'aria2c.exe')]
+      : []),
+  ]
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p
+  }
   return exeName
 }
 
@@ -340,6 +347,10 @@ async function ensureEngine(): Promise<EngineState> {
     })
 
     let aria2Stderr = ''
+    let spawnError: Error | null = null
+    aria2Proc.once('error', (err) => {
+      spawnError = err
+    })
     aria2Proc.stderr.on('data', (chunk: Buffer) => {
       aria2Stderr += chunk.toString('utf8')
     })
@@ -353,6 +364,9 @@ async function ensureEngine(): Promise<EngineState> {
     let aria2Version = 'aria2'
     const deadline = Date.now() + 6000
     while (Date.now() < deadline) {
+      if (spawnError) {
+        throw new Error(`无法启动 aria2c (${ARIA2_BIN}): ${spawnError.message}`)
+      }
       try {
         const ver = (await rawRpcCall(ports.rpcPort, secret, 'aria2.getVersion')) as {
           version?: string
@@ -360,6 +374,9 @@ async function ensureEngine(): Promise<EngineState> {
         aria2Version = ver?.version ? `aria2 ${ver.version}` : 'aria2'
         break
       } catch {
+        if (spawnError) {
+          throw new Error(`无法启动 aria2c (${ARIA2_BIN}): ${spawnError.message}`)
+        }
         if (aria2Proc.exitCode !== null) {
           throw new Error(`aria2c 启动失败 (exit ${aria2Proc.exitCode}): ${aria2Stderr}`)
         }
