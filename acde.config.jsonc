@@ -1,27 +1,101 @@
 {
   "$schema": "./acde.config.schema.json",
-  // A window app: a plain web page (index.html), with an optional backend in server.ts. System features come from
-  // acde:* modules (import { fs } from 'acde:fs'), granted by capabilities. For editor types write
-  // /// <reference types="@acde/api/app" /> (the app modules; shell modules are only for desktops and their own apps).
   "type": "app",
-  "id": "my-app",
-  "label": "My App",
-  // icon: a freedesktop icon name (application-x-executable, accessories-calculator …) or an .svg / .png in the project (like "icon.svg"),
-  // copied into the package at build time.
-  "icon": "application-x-executable",
+  "id": "motrix",
+  "label": "Motrix",
+  "icon": "folder-download",
   "entry": "index.html",
-  // capabilities: the system features the app uses. "fs": true gives the app's private folder and the folders the user
-  // picks for it; name public places in fs.roots, and declaring one is what gives the app access to it:
-  // "fs": { "roots": ["documents"] }
-  // (desktop, documents, downloads, music, pictures, videos).
   "capabilities": {},
-  // optional: capabilities the app can run without; they are not imported statically but taken with
-  // await import('acde:<name>'), which rejects where the platform lacks them.
   "optional": [],
-  // services: desktop services the app uses (import 'acde:<name>'); not the name of a system module.
   "services": [],
-  // requests: the private requests the app accepts (another app calls open('my-app', { kind: '<name>' }));
-  // schemes: the URL schemes whose links it opens (lower case, without the colon).
   "requests": [],
-  "schemes": []
+  "schemes": [],
+  "backend": {
+    "entry": "server.ts",
+    "files": [
+      "bin/aria2c",
+      "extra/aria2.conf"
+    ]
+  },
+  "actions": [
+    {
+      "name": "add_download",
+      "description": "添加一个 HTTP/HTTPS/FTP 或磁力下载链接，返回任务 GID。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "下载链接" },
+          "dir": { "type": "string", "description": "保存目录（留空则使用默认下载目录）" },
+          "filename": { "type": "string", "description": "可选自定义文件名" }
+        },
+        "required": ["url"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "gid": { "type": "string" }
+        }
+      },
+      "annotations": { "destructive": false, "toolRisk": "risky" }
+    },
+    {
+      "name": "control_task",
+      "description": "对指定 GID 的下载任务执行暂停（pause）、继续（resume）或删除（remove）操作。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "gid": { "type": "string", "description": "任务 GID" },
+          "action": { "type": "string", "enum": ["pause", "resume", "remove"], "description": "操作类型" }
+        },
+        "required": ["gid", "action"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "gid": { "type": "string" },
+          "action": { "type": "string" }
+        }
+      },
+      "annotations": { "destructive": false, "toolRisk": "risky" }
+    },
+    {
+      "name": "list_tasks",
+      "description": "获取当前下载中、等待中与已完成任务列表及全局下载速度统计。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "active": { "type": "array" },
+          "waiting": { "type": "array" },
+          "stopped": { "type": "array" },
+          "globalStat": { "type": "object" }
+        }
+      },
+      "annotations": { "destructive": false, "toolRisk": "readOnly" }
+    },
+    {
+      "name": "update_settings",
+      "description": "修改下载保存目录、同时下载任务数、分片数或全局限速，并立即持久化生效。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "downloadDir": { "type": "string", "description": "新的下载目录路径" },
+          "maxConcurrentDownloads": { "type": "integer", "description": "同时下载任务数（1-16）" },
+          "split": { "type": "integer", "description": "单任务分片数（1-64）" },
+          "maxDownloadLimit": { "type": "string", "description": "全局限速，如 0、2M、500K" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "downloadDir": { "type": "string" },
+          "maxConcurrentDownloads": { "type": "integer" }
+        }
+      },
+      "annotations": { "destructive": false, "toolRisk": "risky" }
+    }
+  ]
 }

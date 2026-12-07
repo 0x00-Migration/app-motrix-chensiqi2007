@@ -1,22 +1,193 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>My App</title>
-    <style>
-      :root { color-scheme: light dark }
-      body { margin: 0; padding: 32px; font: 15px/1.5 system-ui, sans-serif; color: #1f1d26; background: #f6f5fa }
-      h1 { margin: 0 0 8px; font-size: 22px }
-      @media (prefers-color-scheme: dark) {
-        body { color: #e8e6f0; background: #1f1d26 }
-      }
-    </style>
+    <title>Motrix 下载管理器</title>
+    <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
-    <h1>My App</h1>
-    <p data-i18n="intro"></p>
-    <p id="status"></p>
+    <div class="app-shell">
+      <header class="app-header">
+        <div class="brand">
+          <h1 class="app-title">Motrix</h1>
+          <span id="aria2-version" class="version-badge" aria-label="aria2 引擎版本">连接引擎...</span>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="btn-open-settings" class="btn btn-secondary" aria-label="打开下载设置">
+            设置
+          </button>
+          <button type="button" id="btn-purge" class="btn btn-secondary" aria-label="清空已完成与失败记录">
+            清空记录
+          </button>
+        </div>
+      </header>
+
+      <section class="add-panel" aria-label="添加下载任务">
+        <form id="add-form" class="add-form">
+          <div class="add-row">
+            <label for="input-url" class="field-label">下载链接</label>
+            <input
+              id="input-url"
+              name="url"
+              type="text"
+              class="text-input"
+              placeholder="输入 HTTP/HTTPS/FTP 或磁力链接..."
+              autocomplete="off"
+              aria-label="下载链接"
+            />
+            <button type="button" id="btn-fill-sample" class="btn btn-secondary" aria-label="填入内置离线测试下载链接">
+              离线测试文件
+            </button>
+            <button type="submit" id="btn-add-task" class="btn btn-primary" aria-label="添加下载任务">
+              开始下载
+            </button>
+          </div>
+          <div class="add-meta-row">
+            <span id="current-dir-label" class="meta-chip" aria-label="当前下载目录">下载目录: 加载中...</span>
+            <span id="current-concurrent-label" class="meta-chip" aria-label="同时下载数">同时下载数: -</span>
+            <span id="global-speed-label" class="meta-chip speed-chip" aria-label="全局下载速度">总速度: 0 B/s</span>
+          </div>
+        </form>
+      </section>
+
+      <div id="status-bar" class="status-bar" role="status" aria-live="polite">
+        <span id="status-text">引擎已就绪，可添加下载任务。</span>
+      </div>
+
+      <div id="error-banner" class="error-banner" role="alert" hidden>
+        <span id="error-text"></span>
+        <button type="button" id="btn-dismiss-error" class="btn btn-small" aria-label="关闭错误提示">关闭</button>
+      </div>
+
+      <nav class="tabs-bar" aria-label="任务列表切换">
+        <button
+          type="button"
+          id="tab-active"
+          class="tab-btn is-active"
+          aria-pressed="true"
+          aria-label="查看下载中任务"
+        >
+          下载中 (<span id="count-active">0</span>)
+        </button>
+        <button
+          type="button"
+          id="tab-completed"
+          class="tab-btn"
+          aria-pressed="false"
+          aria-label="查看已完成任务"
+        >
+          已完成 (<span id="count-completed">0</span>)
+        </button>
+      </nav>
+
+      <main class="task-workspace">
+        <div id="tasks-empty" class="empty-state">
+          暂无任务。输入下载链接或点击「离线测试文件」后点「开始下载」。
+        </div>
+        <ul id="tasks-list" class="tasks-list" aria-label="下载任务列表"></ul>
+      </main>
+    </div>
+
+    <dialog id="settings-dialog" class="modal-dialog" aria-labelledby="settings-title">
+      <form id="settings-form">
+        <div class="dialog-header">
+          <h2 id="settings-title" class="dialog-title">下载设置</h2>
+          <button type="button" id="btn-settings-close" class="btn btn-small" aria-label="关闭设置对话框">关闭</button>
+        </div>
+        <div class="dialog-body">
+          <div class="setting-field">
+            <label for="input-download-dir" class="setting-label">下载目录</label>
+            <div class="dir-input-group">
+              <input
+                id="input-download-dir"
+                type="text"
+                class="text-input"
+                aria-label="下载保存目录"
+              />
+              <button type="button" id="btn-browse-dir" class="btn btn-secondary" aria-label="浏览选择下载目录">
+                浏览
+              </button>
+            </div>
+          </div>
+
+          <div class="setting-field">
+            <label for="input-concurrent" class="setting-label">同时下载数 (1-16)</label>
+            <input
+              id="input-concurrent"
+              type="number"
+              min="1"
+              max="16"
+              class="text-input"
+              aria-label="同时下载任务数"
+            />
+          </div>
+
+          <div class="setting-field">
+            <label for="input-split" class="setting-label">单任务分片数 (1-64)</label>
+            <input
+              id="input-split"
+              type="number"
+              min="1"
+              max="64"
+              class="text-input"
+              aria-label="单任务分片数"
+            />
+          </div>
+
+          <div class="setting-field">
+            <label for="input-limit" class="setting-label">全局限速 (如 0、2M、500K)</label>
+            <input
+              id="input-limit"
+              type="text"
+              class="text-input"
+              placeholder="0 表示不限速"
+              aria-label="全局下载限速"
+            />
+          </div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" id="btn-settings-cancel" class="btn btn-secondary" aria-label="取消设置">取消</button>
+          <button type="submit" id="btn-settings-save" class="btn btn-primary" aria-label="保存下载设置">保存设置</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dir-dialog" class="modal-dialog" aria-labelledby="dir-dialog-title">
+      <div class="dialog-header">
+        <h2 id="dir-dialog-title" class="dialog-title">选择下载目录</h2>
+        <button type="button" id="btn-dir-close" class="btn btn-small" aria-label="关闭目录选择">关闭</button>
+      </div>
+      <div class="dialog-body">
+        <div class="dir-quick-roots" id="dir-quick-roots" aria-label="常用目录"></div>
+        <div class="dir-nav">
+          <button type="button" id="btn-dir-up" class="btn btn-secondary" aria-label="上一级目录">上一级</button>
+          <span id="dir-current-path" class="dir-current-path"></span>
+        </div>
+        <ul id="dir-list" class="dir-list" aria-label="子目录列表"></ul>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" id="btn-dir-cancel" class="btn btn-secondary" aria-label="取消">取消</button>
+        <button type="button" id="btn-dir-confirm" class="btn btn-primary" aria-label="确认选择此目录">选择此目录</button>
+      </div>
+    </dialog>
+
+    <dialog id="file-dialog" class="modal-dialog" aria-labelledby="file-dialog-title">
+      <div class="dialog-header">
+        <h2 id="file-dialog-title" class="dialog-title">已打开文件</h2>
+        <button type="button" id="btn-file-close" class="btn btn-small" aria-label="关闭文件详情">关闭</button>
+      </div>
+      <div class="dialog-body">
+        <p id="file-info-path" class="file-info-path"></p>
+        <p id="file-info-meta" class="file-info-meta"></p>
+        <pre id="file-info-preview" class="file-info-preview" hidden></pre>
+      </div>
+      <div class="dialog-footer">
+        <button type="button" id="btn-file-ok" class="btn btn-primary" aria-label="确定">确定</button>
+      </div>
+    </dialog>
+
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>
