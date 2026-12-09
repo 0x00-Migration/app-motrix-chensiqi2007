@@ -307,7 +307,11 @@ async function ensureEngine(): Promise<EngineState> {
     const ports = await new Promise<{ rpcPort: number; samplePort: number }>((resolve, reject) => {
       const rl = readline.createInterface({ input: helperProc.stdout })
       const timer = setTimeout(() => reject(new Error('启动内部 TCP 服务超时')), 5000)
-      rl.once('line', (line) => {
+      rl.on('line', (line) => {
+        // Bun auto-serves the module's default export and prints
+        // "Started server: ..." before the helper's JSON line: skip it.
+        if (!line.trim().startsWith('{')) return
+        rl.removeAllListeners('line')
         clearTimeout(timer)
         try {
           resolve(JSON.parse(line))
